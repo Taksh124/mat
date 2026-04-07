@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RashtraMat | National E-Ballot</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script>
+        function votingSystem() {
+            return {
+                view: 'login',
+                loading: false,
+                currentTime: '',
+                timer: 60,
+                timerInterval: null,
+                hasVoted: false,
+                rating: 0,
+                feedback: '',
+                error: null,
+                
+                formData: { name: '', region: '' },
+                registry: {}, 
+                stateData: {}, 
+                
+                states: ["Bihar", "Delhi", "Gujarat", "Karnataka", "Maharashtra", "Punjab", "Tamil Nadu", "Uttar Pradesh", "West Bengal"],
+                
+                parties: [
+                    { id: 'bjp', name: 'BJP', candidate: 'Narendra Modi', color: '#FF9933', logo: `<svg viewBox="0 0 100 100" class="w-10 h-10"><path d="M50 20 L40 50 L50 80 L60 50 Z" fill="#FF9933"/><circle cx="50" cy="50" r="10" fill="none" stroke="#138808" stroke-width="2"/></svg>` },
+                    { id: 'inc', name: 'INC', candidate: 'Rahul Gandhi', color: '#000080', logo: `<svg viewBox="0 0 100 100" class="w-10 h-10"><path d="M30 40 Q50 10 70 40 Q50 70 30 40" fill="#000080"/></svg>` },
+                    { id: 'aap', name: 'AAP', candidate: 'Arvind Kejriwal', color: '#00ADEF', logo: `<svg viewBox="0 0 100 100" class="w-10 h-10"><rect x="30" y="30" width="40" height="40" rx="4" fill="#00ADEF"/></svg>` }
+                ],
+
+                init() {
+                    this.updateTime();
+                    setInterval(() => this.updateTime(), 1000);
+                    this.$watch('view', () => {
+                        this.$nextTick(() => lucide.createIcons());
+                    });
+                    lucide.createIcons();
+                },
+
+                updateTime() {
+                    const now = new Date();
+                    this.currentTime = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                },
+
+                generateStats(region) {
+                    let seed = 0;
+                    for (let i = 0; i < region.length; i++) seed += region.charCodeAt(i);
+                    const pseudo = (s) => Math.abs(Math.sin(seed + s));
+                    return {
+                        bjp: Math.floor(450000 * pseudo(1)),
+                        inc: Math.floor(380000 * pseudo(2)),
+                        aap: Math.floor(120000 * pseudo(3))
+                    };
+                },
+
+                login() {
+                    if (!this.formData.name || !this.formData.region) {
+                        this.error = "Identity and Region required.";
+                        return;
+                    }
+                    this.loading = true;
+                    this.error = null;
+                    const userId = this.formData.name.toLowerCase().trim();
+
+                    setTimeout(() => {
+                        this.loading = false;
+                        if (this.registry[userId] && this.registry[userId] !== this.formData.region) {
+                            this.error = `Identity already logged in ${this.registry[userId]}.`;
+                        } else {
+                            if (!this.stateData[this.formData.region]) {
+                                this.stateData[this.formData.region] = this.generateStats(this.formData.region);
+                            }
+                            if (this.registry[userId] === this.formData.region) {
+                                this.hasVoted = true;
+                                this.view = 'results';
+                            } else {
+                                this.view = 'instructions';
+                            }
+                        }
+                    }, 1000);
+                },
+
+                startVoting() {
+                    this.timer = 60;
+                    this.view = 'voting';
+                    this.timerInterval = setInterval(() => {
+                        if (this.timer > 0) this.timer--;
+                        else this.resetApp("Session Expired.");
+                    }, 1000);
+                },
+
+                confirmVote(id) {
+                    clearInterval(this.timerInterval);
+                    const userId = this.formData.name.toLowerCase().trim();
+                    this.registry[userId] = this.formData.region;
+                    this.stateData[this.formData.region][id]++;
+                    this.hasVoted = true;
+                    this.view = 'results';
+                },
+
+                calculatePercent(id) {
+                    const data = this.stateData[this.formData.region];
+                    if (!data) return 0;
+                    const total = Object.values(data).reduce((a, b) => a + b, 0);
+                    return ((data[id] / total) * 100).toFixed(1);
+                },
+
+                resetApp(msg = null) {
+                    clearInterval(this.timerInterval);
+                    this.view = 'login';
+                    this.formData.name = '';
+                    this.formData.region = '';
+                    this.hasVoted = false;
+                    this.error = msg;
+                    this.rating = 0;
+                    this.feedback = '';
+                }
+            };
+        }
+    </script>
+    <!-- Alpine.js -->
+    <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+        
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background: #0f172a;
+        }
+
+        [x-cloak] { display: none !important; }
+
+        .app-shell {
+            width: 100%;
+            max-width: 420px;
+            height: 850px;
+            max-height: 95vh;
+            background: #f8fafc;
+            border-radius: 3rem;
+            box-shadow: 0 0 0 12px #1e293b, 0 30px 60px -12px rgba(0,0,0,0.5);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .status-bar {
+            height: 44px;
+            padding: 0 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            font-weight: 700;
+            color: #1e293b;
+        }
+
+        .content-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.5rem;
+            scrollbar-width: none;
+        }
+        .content-area::-webkit-scrollbar { display: none; }
+
+        .vote-card {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .vote-card:active { transform: scale(0.96); }
+
+        .btn-primary {
+            background: #0f172a;
+            color: white;
+            padding: 1.25rem;
+            border-radius: 1.25rem;
+            font-weight: 800;
+            width: 100%;
+            transition: all 0.2s;
+        }
+        .btn-primary:active { transform: scale(0.98); opacity: 0.9; }
+    </style>
+</head>
+<body x-data="votingSystem()" class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="app-shell">
+        <!-- iOS Style Status Bar -->
+        <div class="status-bar">
+            <span x-text="currentTime"></span>
+            <div class="flex gap-1.5 items-center">
+                <i data-lucide="signal" class="w-3.5 h-3.5"></i>
+                <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+                <i data-lucide="battery" class="w-3.5 h-3.5"></i>
+            </div>
+        </div>
+
+        <!-- Header -->
+        <header class="px-6 py-4 flex items-center justify-between border-b border-slate-100 bg-white/80 backdrop-blur-md sticky top-0 z-10">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 bg-sky-500 rounded-lg flex items-center justify-center text-white">
+                    <i data-lucide="shield-check" class="w-5 h-5"></i>
+                </div>
+                <h1 class="font-extrabold text-slate-900 tracking-tight">RashtraMat</h1>
+            </div>
+            <template x-if="view !== 'login'">
+                <button @click="resetApp()" class="text-slate-400 hover:text-red-500 transition-colors">
+                    <i data-lucide="log-out" class="w-5 h-5"></i>
+                </button>
+            </template>
+        </header>
+
+        <div class="content-area">
+            
+            <!-- VIEW: LOGIN -->
+            <div x-show="view === 'login'" x-cloak class="space-y-8 py-4">
+                <div class="text-center">
+                    <div class="inline-block px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-[10px] font-black uppercase tracking-widest mb-4">Secure Gateway</div>
+                    <h2 class="text-2xl font-extrabold text-slate-900">Citizen Identity</h2>
+                    <p class="text-slate-500 text-sm mt-1">Verify your eligibility to vote.</p>
+                </div>
+
+                <div x-show="error" class="p-4 bg-red-50 border border-red-100 rounded-2xl text-red-700 text-xs font-bold flex items-center gap-3">
+                    <i data-lucide="alert-circle" class="w-4 h-4"></i>
+                    <span x-text="error"></span>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="space-y-1.5">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider ml-1">Legal Name</label>
+                        <input type="text" x-model="formData.name" placeholder="As per Aadhar" 
+                            class="w-full bg-white border border-slate-200 rounded-2xl py-4 px-5 font-bold text-slate-800 focus:ring-2 ring-sky-500/20 outline-none transition-all">
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider ml-1">Constituency</label>
+                        <select x-model="formData.region"
+                            class="w-full bg-white border border-slate-200 rounded-2xl py-4 px-5 font-bold text-slate-800 focus:ring-2 ring-sky-500/20 outline-none appearance-none">
+                            <option value="">Select Region</option>
+                            <template x-for="state in states" :key="state">
+                                <option :value="state" x-text="state"></option>
+                            </template>
+                        </select>
+                    </div>
+                </div>
+
+                <button @click="login()" :disabled="loading" class="btn-primary flex items-center justify-center gap-3">
+                    <span x-show="!loading">VERIFY IDENTITY</span>
+                    <div x-show="loading" class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                    <i x-show="!loading" data-lucide="arrow-right" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- VIEW: INSTRUCTIONS -->
+            <div x-show="view === 'instructions'" x-cloak class="space-y-6 py-4">
+                <h2 class="text-xl font-extrabold text-slate-900">Security Protocol</h2>
+                <div class="space-y-4">
+                    <div class="p-5 bg-white border border-slate-200 rounded-2xl flex gap-4">
+                        <div class="w-10 h-10 bg-amber-50 rounded-xl flex items-center justify-center shrink-0 text-amber-600">
+                            <i data-lucide="lock" class="w-5 h-5"></i>
+                        </div>
+                        <div class="text-sm">
+                            <p class="font-bold text-slate-900">Encryption</p>
+                            <p class="text-slate-500 text-xs">Your vote is anonymized using SHA-256 protocols.</p>
+                        </div>
+                    </div>
+                    <div class="p-5 bg-white border border-slate-200 rounded-2xl flex gap-4">
+                        <div class="w-10 h-10 bg-sky-50 rounded-xl flex items-center justify-center shrink-0 text-sky-600">
+                            <i data-lucide="timer" class="w-5 h-5"></i>
+                        </div>
+                        <div class="text-sm">
+                            <p class="font-bold text-slate-900">Session Timer</p>
+                            <p class="text-slate-500 text-xs">Complete selection within 60 seconds.</p>
+                        </div>
+                    </div>
+                </div>
+                <button @click="startVoting()" class="btn-primary mt-8">PROCEED TO BALLOT</button>
+            </div>
+
+            <!-- VIEW: VOTING -->
+            <div x-show="view === 'voting'" x-cloak class="space-y-6 py-2">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase" x-text="formData.region"></p>
+                        <h2 class="text-xl font-extrabold text-slate-900">E-Ballot</h2>
+                    </div>
+                    <div class="px-3 py-1.5 bg-red-50 text-red-600 rounded-lg text-xs font-black border border-red-100 flex items-center gap-2">
+                        <i data-lucide="clock" class="w-3 h-3"></i>
+                        <span x-text="timer + 's'"></span>
+                    </div>
+                </div>
+
+                <div class="space-y-3">
+                    <template x-for="party in parties" :key="party.id">
+                        <button @click="confirmVote(party.id)" 
+                            class="vote-card w-full p-6 bg-white border border-slate-200 rounded-2xl flex items-center justify-between group hover:border-sky-500">
+                            <div class="flex items-center gap-4 text-left">
+                                <div class="w-12 h-12 bg-slate-50 rounded-xl flex items-center justify-center p-2" x-html="party.logo"></div>
+                                <div>
+                                    <h4 class="font-bold text-slate-900" x-text="party.name"></h4>
+                                    <p class="text-[10px] font-bold text-slate-400 uppercase" x-text="party.candidate"></p>
+                                </div>
+                            </div>
+                            <i data-lucide="chevron-right" class="w-5 h-5 text-slate-300 group-hover:text-sky-500"></i>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- VIEW: RESULTS -->
+            <div x-show="view === 'results'" x-cloak class="space-y-6 py-2">
+                <div class="bg-emerald-600 p-6 rounded-2xl text-white">
+                    <div class="flex items-center gap-3 mb-2">
+                        <i data-lucide="check-circle" class="w-6 h-6"></i>
+                        <h2 class="text-lg font-bold">Vote Lodged</h2>
+                    </div>
+                    <p class="text-xs opacity-80 leading-relaxed">Your digital ballot has been successfully synced with National Node 042.</p>
+                </div>
+
+                <div class="p-6 bg-white border border-slate-200 rounded-2xl">
+                    <h3 class="font-bold text-slate-900 mb-6 flex items-center gap-2">
+                        <i data-lucide="bar-chart" class="w-4 h-4 text-sky-500"></i>
+                        Regional Trends: <span x-text="formData.region"></span>
+                    </h3>
+                    <div class="space-y-6">
+                        <template x-for="party in parties" :key="party.id">
+                            <div class="space-y-2">
+                                <div class="flex justify-between items-end">
+                                    <span class="text-xs font-bold text-slate-700" x-text="party.name"></span>
+                                    <span class="text-sm font-black text-slate-900" x-text="calculatePercent(party.id) + '%'"></span>
+                                </div>
+                                <div class="h-3 bg-slate-100 rounded-full overflow-hidden">
+                                    <div class="h-full rounded-full transition-all duration-1000" 
+                                        :style="`width: ${calculatePercent(party.id)}%; background: ${party.color}`"></div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <button @click="view = 'feedback'" class="btn-primary">PROVIDE FEEDBACK</button>
+            </div>
+
+            <!-- VIEW: FEEDBACK -->
+            <div x-show="view === 'feedback'" x-cloak class="space-y-6 py-4">
+                <div class="text-center">
+                    <h2 class="text-xl font-extrabold text-slate-900">Rate Your Experience</h2>
+                    <p class="text-slate-500 text-xs mt-1">Help us improve digital governance.</p>
+                </div>
+
+                <div class="flex justify-center gap-2">
+                    <template x-for="i in 5">
+                        <button @click="rating = i" class="p-2 transition-transform active:scale-125">
+                            <i data-lucide="star" :fill="rating >= i ? '#fbbf24' : 'none'" 
+                               :class="rating >= i ? 'text-amber-400' : 'text-slate-200'" class="w-8 h-8"></i>
+                        </button>
+                    </template>
+                </div>
+
+                <textarea x-model="feedback" placeholder="Message for election commission..." 
+                    class="w-full h-32 bg-white border border-slate-200 rounded-2xl p-4 text-sm font-medium outline-none focus:ring-2 ring-sky-500/20 transition-all resize-none"></textarea>
+
+                <button @click="resetApp()" class="btn-primary bg-emerald-600">SUBMIT & EXIT</button>
+            </div>
+
+        </div>
+
+        <!-- Footer Info -->
+        <footer class="p-4 text-center bg-slate-50 border-t border-slate-100">
+            <p class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">End-to-End Encrypted System</p>
+        </footer>
+    </div>
+
+</body>
+</html>
